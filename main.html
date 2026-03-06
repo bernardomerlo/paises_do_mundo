@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Desafio Mapa Mundi</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', sans-serif;
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* ÁREA DO MAPA (Esquerda) */
+        #map-container {
+            flex: 3;
+            position: relative;
+            background: #aadaff;
+            border-right: 5px solid #ddd;
+        }
+
+        #map {
+            height: 100%;
+            width: 100%;
+        }
+
+        /* ÁREA DA BARRA LATERAL (Direita) */
+        #sidebar {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #f9f9f9;
+            box-shadow: -2px 0 10px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Cabeçalho Fixo na Barra Lateral */
+        #game-header {
+            padding: 20px;
+            background: #fff;
+            border-bottom: 1px solid #ddd;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        #timer {
+            font-size: 32px;
+            font-weight: bold;
+            color: #d32f2f;
+            text-align: center;
+            margin-bottom: 5px;
+        }
+
+        #inputCountry {
+            width: 100%;
+            padding: 10px;
+            font-size: 16px;
+            border: 2px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+            text-transform: uppercase;
+        }
+
+        #btn-desistir {
+            width: 100%;
+            padding: 10px;
+            font-size: 16px;
+            background-color: #d32f2f;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            text-transform: uppercase;
+            transition: background 0.3s;
+        }
+
+        #btn-desistir:hover {
+            background-color: #b71c1c;
+        }
+
+        #btn-desistir:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        #score-display {
+            text-align: center;
+            margin-top: 5px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        /* Lista Scrollável */
+        #countries-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .continent-block {
+            margin-bottom: 25px;
+        }
+
+        .continent-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            border-bottom: 2px solid #2196F3;
+            padding-bottom: 5px;
+            margin-bottom: 10px;
+        }
+
+        .country-item {
+            padding: 4px 0;
+            border-bottom: 1px solid #eee;
+            font-size: 14px;
+            color: #aaa;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .country-item.hidden span {
+            filter: blur(4px);
+            opacity: 0.5;
+            user-select: none;
+        }
+
+        .country-item.found {
+            color: #2e7d32;
+            font-weight: bold;
+        }
+
+        .country-item.found span {
+            filter: none;
+            opacity: 1;
+        }
+
+        .country-item.missed {
+            color: #c62828;
+            font-weight: bold;
+        }
+
+        .country-item.missed span {
+            filter: none;
+            opacity: 1;
+        }
+
+        /* Estilo do Tooltip do Leaflet */
+        .leaflet-tooltip {
+            font-weight: bold;
+            font-size: 14px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="map-container">
+        <div id="map"></div>
+    </div>
+
+    <div id="sidebar">
+        <div id="game-header">
+            <div id="timer">15:00</div>
+            <input type="text" id="inputCountry" placeholder="Digite o país..." autofocus autocomplete="off">
+            <button id="btn-desistir">Desistir</button>
+            <div id="score-display">0 encontrados</div>
+        </div>
+
+        <div id="countries-list">
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        // --- 1. CONFIGURAÇÃO DE DADOS ---
+        const dadosMundo = {
+            "America do Sul": {
+                "brasil": ["Brasil", "Brazil"],
+                "argentina": ["Argentina", "Argentina"],
+                "uruguai": ["Uruguai", "Uruguay"],
+                "paraguai": ["Paraguai", "Paraguay"],
+                "chile": ["Chile", "Chile"],
+                "bolivia": ["Bolívia", "Bolivia"],
+                "peru": ["Peru", "Peru"],
+                "equador": ["Equador", "Ecuador"],
+                "colombia": ["Colômbia", "Colombia"],
+                "venezuela": ["Venezuela", "Venezuela"],
+                "guiana": ["Guiana", "Guyana"],
+                "guiana francesa": ["Guiana Francesa", "French Guiana"],
+                "suriname": ["Suriname", "Suriname"]
+            },
+            "America do Norte e Central": {
+                "canada": ["Canadá", "Canada"],
+                "estados unidos": ["Estados Unidos", "United States of America"],
+                "mexico": ["México", "Mexico"],
+                "belize": ["Belize", "Belize"],
+                "costa rica": ["Costa Rica", "Costa Rica"],
+                "el salvador": ["El Salvador", "El Salvador"],
+                "guatemala": ["Guatemala", "Guatemala"],
+                "honduras": ["Honduras", "Honduras"],
+                "nicaragua": ["Nicarágua", "Nicaragua"],
+                "panama": ["Panamá", "Panama"],
+                "antigua e barbuda": ["Antígua e Barbuda", "Antigua and Barbuda"],
+                "bahamas": ["Bahamas", "The Bahamas"],
+                "barbados": ["Barbados", "Barbados"],
+                "cuba": ["Cuba", "Cuba"],
+                "dominica": ["Dominica", "Dominica"],
+                "republica dominicana": ["República Dominicana", "Dominican Republic"],
+                "granada": ["Granada", "Grenada"],
+                "haiti": ["Haiti", "Haiti"],
+                "jamaica": ["Jamaica", "Jamaica"],
+                "santa lucia": ["Santa Lúcia", "Saint Lucia"],
+                "sao cristovao e nevis": ["São Cristóvão e Névis", "Saint Kitts and Nevis"],
+                "sao vicente e granadinas": ["São Vicente e Granadinas", "Saint Vincent and the Grenadines"],
+                "trinidad e tobago": ["Trinidad e Tobago", "Trinidad and Tobago"],
+                "porto rico": ["Porto Rico", "Puerto Rico"],
+
+            },
+            "Europa": {
+                "albania": ["Albânia", "Albania"],
+                "alemanha": ["Alemanha", "Germany"],
+                "andorra": ["Andorra", "Andorra"],
+                "austria": ["Áustria", "Austria"],
+                "belgica": ["Bélgica", "Belgium"],
+                "bielorrusia": ["Belarus", "Belarus"],
+                "bosnia": ["Bósnia e Herzegovina", "Bosnia and Herzegovina"],
+                "bulgaria": ["Bulgária", "Bulgaria"],
+                "croacia": ["Croácia", "Croatia"],
+                "dinamarca": ["Dinamarca", "Denmark"],
+                "eslovaquia": ["Eslováquia", "Slovakia"],
+                "eslovenia": ["Eslovênia", "Slovenia"],
+                "espanha": ["Espanha", "Spain"],
+                "estonia": ["Estônia", "Estonia"],
+                "finlandia": ["Finlândia", "Finland"],
+                "franca": ["França", "France"],
+                "grecia": ["Grécia", "Greece"],
+                "holanda": ["Países Baixos", "Netherlands"],
+                "hungria": ["Hungria", "Hungary"],
+                "irlanda": ["Irlanda", "Ireland"],
+                "islandia": ["Islândia", "Iceland"],
+                "italia": ["Itália", "Italy"],
+                "kosovo": ["Kosovo", "Kosovo"],
+                "letonia": ["Letônia", "Latvia"],
+                "liechtenstein": ["Liechtenstein", "Liechtenstein"],
+                "lituania": ["Lituânia", "Lithuania"],
+                "luxemburgo": ["Luxemburgo", "Luxembourg"],
+                "macedonia": ["Macedônia do Norte", "Macedonia"],
+                "malta": ["Malta", "Malta"],
+                "moldavia": ["Moldávia", "Moldova"],
+                "monaco": ["Mônaco", "Monaco"],
+                "montenegro": ["Montenegro", "Montenegro"],
+                "noruega": ["Noruega", "Norway"],
+                "polonia": ["Polônia", "Poland"],
+                "portugal": ["Portugal", "Portugal"],
+                "reino unido": ["Reino Unido", "United Kingdom"],
+                "republica tcheca": ["República Tcheca", "Czech Republic"],
+                "romenia": ["Romênia", "Romania"],
+                "russia": ["Rússia", "Russia"],
+                "san marino": ["San Marino", "San Marino"],
+                "servia": ["Sérvia", "Republic of Serbia"],
+                "suecia": ["Suécia", "Sweden"],
+                "suica": ["Suíça", "Switzerland"],
+                "ucrania": ["Ucrânia", "Ukraine"],
+                "vaticano": ["Vaticano", "Vatican City"]
+            },
+            "Asia": {
+                "afeganistao": ["Afeganistão", "Afghanistan"],
+                "arabia saudita": ["Arábia Saudita", "Saudi Arabia"],
+                "armenia": ["Armênia", "Armenia"],
+                "azerbaijao": ["Azerbaijão", "Azerbaijan"],
+                "barein": ["Barein", "Bahrain"],
+                "bangladesh": ["Bangladesh", "Bangladesh"],
+                "brunei": ["Brunei", "Brunei"],
+                "butao": ["Butão", "Bhutan"],
+                "camboja": ["Camboja", "Cambodia"],
+                "catar": ["Catar", "Qatar"],
+                "cazaquistao": ["Cazaquistão", "Kazakhstan"],
+                "china": ["China", "China"],
+                "chipre": ["Chipre", "Cyprus"],
+                "coreia do norte": ["Coreia do Norte", "North Korea"],
+                "coreia do sul": ["Coreia do Sul", "South Korea"],
+                "emirados arabes unidos": ["Emirados Árabes Unidos", "United Arab Emirates"],
+                "filipinas": ["Filipinas", "Philippines"],
+                "georgia": ["Geórgia", "Georgia"],
+                "iemen": ["Iêmen", "Yemen"],
+                "india": ["Índia", "India"],
+                "indonesia": ["Indonésia", "Indonesia"],
+                "ira": ["Irã", "Iran"],
+                "iraque": ["Iraque", "Iraq"],
+                "israel": ["Israel", "Israel"],
+                "japao": ["Japão", "Japan"],
+                "jordania": ["Jordânia", "Jordan"],
+                "kuwait": ["Kuwait", "Kuwait"],
+                "laos": ["Laos", "Laos"],
+                "libano": ["Líbano", "Lebanon"],
+                "malasia": ["Malásia", "Malaysia"],
+                "maldivas": ["Maldivas", "Maldives"],
+                "mianmar": ["Mianmar", "Myanmar"],
+                "mongolia": ["Mongólia", "Mongolia"],
+                "nepal": ["Nepal", "Nepal"],
+                "oma": ["Omã", "Oman"],
+                "paquistao": ["Paquistão", "Pakistan"],
+                "quirguistao": ["Quirguistão", "Kyrgyzstan"],
+                "singapura": ["Singapura", "Singapore"],
+                "siria": ["Síria", "Syria"],
+                "sri lanka": ["Sri Lanka", "Sri Lanka"],
+                "tadjiquistao": ["Tadjiquistão", "Tajikistan"],
+                "tailandia": ["Tailândia", "Thailand"],
+                "taiwan": ["Taiwan", "Taiwan"],
+                "timor leste": ["Timor-Leste", "East Timor"],
+                "turcomenistao": ["Turcomenistão", "Turkmenistan"],
+                "turquia": ["Turquia", "Turkey"],
+                "uzbequistao": ["Uzbequistão", "Uzbekistan"],
+                "vietna": ["Vietnã", "Vietnam"],
+                "cisjordania": ["Cisjordânia", "West Bank"]
+            },
+            "Africa": {
+                "africa do sul": ["África do Sul", "South Africa"],
+                "angola": ["Angola", "Angola"],
+                "argelia": ["Argélia", "Algeria"],
+                "benim": ["Benim", "Benin"],
+                "botsuana": ["Botsuana", "Botswana"],
+                "burkina fasso": ["Burkina Fasso", "Burkina Faso"],
+                "burundi": ["Burundi", "Burundi"],
+                "cabo verde": ["Cabo Verde", "Cape Verde"],
+                "camaroes": ["Camarões", "Cameroon"],
+                "chade": ["Chade", "Chad"],
+                "comores": ["Comores", "Comoros"],
+                "congo": ["Congo", "Republic of the Congo"],
+                "costa do marfim": ["Costa do Marfim", "Ivory Coast"],
+                "djibuti": ["Djibuti", "Djibouti"],
+                "egito": ["Egito", "Egypt"],
+                "saara ocidental": ["Saara Ocidental", "Western Sahara"],
+                "eritreia": ["Eritreia", "Eritrea"],
+                "essuatini": ["Essuatíni", "Swaziland"],
+                "etiopia": ["Etiópia", "Ethiopia"],
+                "gabao": ["Gabão", "Gabon"],
+                "gambia": ["Gâmbia", "Gambia"],
+                "gana": ["Gana", "Ghana"],
+                "guine": ["Guiné", "Guinea"],
+                "guine bissau": ["Guiné-Bissau", "Guinea Bissau"],
+                "guine equatorial": ["Guiné Equatorial", "Equatorial Guinea"],
+                "lesoto": ["Lesoto", "Lesotho"],
+                "liberia": ["Libéria", "Liberia"],
+                "libia": ["Líbia", "Libya"],
+                "madagascar": ["Madagascar", "Madagascar"],
+                "malaui": ["Malaui", "Malawi"],
+                "mali": ["Mali", "Mali"],
+                "marrocos": ["Marrocos", "Morocco"],
+                "mauricio": ["Maurício", "Mauritius"],
+                "mauritania": ["Mauritânia", "Mauritania"],
+                "mocambique": ["Moçambique", "Mozambique"],
+                "namibia": ["Namíbia", "Namibia"],
+                "niger": ["Níger", "Niger"],
+                "nigeria": ["Nigéria", "Nigeria"],
+                "quenia": ["Quênia", "Kenya"],
+                "republica centro africana": ["Rep. Centro-Africana", "Central African Republic"],
+                "republica democratica do congo": ["Rep. Dem. do Congo", "Democratic Republic of the Congo"],
+                "ruanda": ["Ruanda", "Rwanda"],
+                "sao tome e principe": ["São Tomé e Príncipe", "Sao Tome and Principe"],
+                "seicheles": ["Seicheles", "Seychelles"],
+                "senegal": ["Senegal", "Senegal"],
+                "serra leoa": ["Serra Leoa", "Sierra Leone"],
+                "somalia": ["Somália", "Somalia"],
+                "sudao": ["Sudão", "Sudan"],
+                "sudao do sul": ["Sudão do Sul", "South Sudan"],
+                "tanzania": ["Tanzânia", "United Republic of Tanzania"],
+                "togo": ["Togo", "Togo"],
+                "tunisia": ["Tunísia", "Tunisia"],
+                "uganda": ["Uganda", "Uganda"],
+                "zambia": ["Zâmbia", "Zambia"],
+                "zimbabue": ["Zimbábue", "Zimbabwe"]
+            },
+            "Oceania": {
+                "australia": ["Austrália", "Australia"],
+                "fiji": ["Fiji", "Fiji"],
+                "ilhas marshall": ["Ilhas Marshall", "Marshall Islands"],
+                "ilhas salomao": ["Ilhas Salomão", "Solomon Islands"],
+                "kiribati": ["Kiribati", "Kiribati"],
+                "micronesia": ["Micronésia", "Micronesia"],
+                "nauru": ["Nauru", "Nauru"],
+                "nova zelandia": ["Nova Zelândia", "New Zealand"],
+                "palau": ["Palau", "Palau"],
+                "papua nova guine": ["Papua-Nova Guiné", "Papua New Guinea"],
+                "samoa": ["Samoa", "Samoa"],
+                "tonga": ["Tonga", "Tonga"],
+                "tuvalu": ["Tuvalu", "Tuvalu"],
+                "vanuatu": ["Vanuatu", "Vanuatu"]
+            }
+        };
+
+        const aliases = {
+            "eua": "estados unidos",
+            "estados unidos da america": "estados unidos",
+            "republica checa": "tchequia",
+            "holanda": "paises baixos",
+            "paises baixos": "holanda",
+            "gra bretanha": "reino unido",
+            "inglaterra": "reino unido",
+            "urss": "russia"
+        };
+
+        // --- 2. PREPARAÇÃO DOS DADOS ---
+
+        let paisesEncontrados = new Set();
+        let mapGeoParaPt = {}; // Mapa para traduzir o nome do GeoJSON para PT-BR
+        let totalPaises = 0;
+        let score = 0;
+
+        function limparTexto(str) {
+            return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+        }
+
+        const listContainer = document.getElementById('countries-list');
+
+        for (const [continente, paises] of Object.entries(dadosMundo)) {
+            const divContinente = document.createElement('div');
+            divContinente.className = 'continent-block';
+
+            const titulo = document.createElement('h3');
+            titulo.className = 'continent-title';
+            titulo.innerText = continente;
+            divContinente.appendChild(titulo);
+
+            const ul = document.createElement('div');
+
+            for (const [chave, dados] of Object.entries(paises)) {
+                const nomeDisplay = dados[0];
+                const nomeGeo = dados[1];
+
+                // Mapeia Inglês -> Português para usar no tooltip depois
+                mapGeoParaPt[nomeGeo] = nomeDisplay;
+
+                totalPaises++;
+
+                const item = document.createElement('div');
+                item.className = 'country-item hidden';
+                item.id = `list-${nomeGeo.replace(/\s+/g, '-')}`;
+
+                const span = document.createElement('span');
+                span.innerText = nomeDisplay;
+                item.appendChild(span);
+
+                ul.appendChild(item);
+            }
+            divContinente.appendChild(ul);
+            listContainer.appendChild(divContinente);
+        }
+
+        // --- 3. MAPA LEAFLET ---
+
+        const map = L.map('map', {
+            center: [20, 0],
+            zoom: 2,
+            minZoom: 2,
+            zoomControl: false,
+            dragging: true,
+            scrollWheelZoom: true,
+            doubleClickZoom: false,
+            boxZoom: false,
+            keyboard: false,
+            attributionControl: false,
+            maxBounds: [[-85, -180], [85, 180]],
+            maxBoundsViscosity: 1.0
+        });
+
+        map.fitBounds([[-60, -170], [85, 190]]);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', {
+            maxZoom: 10,
+            opacity: 1,
+            noWrap: true,
+            bounds: [[-90, -180], [90, 180]]
+        }).addTo(map);
+
+        let geoJsonLayer;
+
+        // Fetch do GeoJSON
+        fetch('https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json')
+            .then(res => res.json())
+            .then(data => {
+                geoJsonLayer = L.geoJSON(data, {
+                    style: styleFeature
+                }).addTo(map);
+            });
+
+        function styleFeature(feature) {
+            const geoName = feature.properties.name;
+            const found = paisesEncontrados.has(geoName);
+
+            return {
+                fillColor: found ? '#2e7d32' : '#e0e0e0',
+                weight: 1,
+                opacity: 1,
+                color: 'white',
+                dashArray: '0',
+                fillOpacity: found ? 1 : 0.5
+            };
+        }
+
+        // --- 4. LÓGICA DO JOGO ---
+
+        const input = document.getElementById('inputCountry');
+        const scoreDisplay = document.getElementById('score-display');
+        const btnDesistir = document.getElementById('btn-desistir');
+
+        input.addEventListener('keyup', (e) => {
+            if (e.key === 'Enter') {
+                verificarInput();
+            }
+        });
+
+        btnDesistir.addEventListener('click', () => {
+            if (confirm("Tem certeza que deseja desistir?")) {
+                fimDeJogo();
+            }
+        });
+
+        function verificarInput() {
+            let texto = limparTexto(input.value);
+            if (aliases[texto]) texto = aliases[texto];
+
+            let encontradoAgora = false;
+
+            for (const continente in dadosMundo) {
+                if (dadosMundo[continente][texto]) {
+                    const [nomeDisplay, nomeGeo] = dadosMundo[continente][texto];
+
+                    if (!paisesEncontrados.has(nomeGeo)) {
+                        paisesEncontrados.add(nomeGeo);
+                        atualizarInterface(nomeGeo);
+                        encontradoAgora = true;
+                    } else {
+                        piscarInput('orange');
+                        input.value = '';
+                        return;
+                    }
+                }
+            }
+
+            if (encontradoAgora) {
+                piscarInput('#2e7d32');
+                input.value = '';
+                if (geoJsonLayer) geoJsonLayer.setStyle(styleFeature);
+                score++;
+                scoreDisplay.innerText = `${score} encontrados`;
+            } else {
+                piscarInput('#d32f2f');
+            }
+        }
+
+        function atualizarInterface(nomeGeo) {
+            const id = `list-${nomeGeo.replace(/\s+/g, '-')}`;
+            const el = document.getElementById(id);
+            if (el) {
+                el.classList.remove('hidden');
+                el.classList.add('found');
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        function piscarInput(cor) {
+            input.style.borderColor = cor;
+            setTimeout(() => input.style.borderColor = '#ccc', 500);
+        }
+
+        // --- 5. TIMER & FIM DE JOGO ---
+
+        let timeLeft = 15 * 60;
+        const timerEl = document.getElementById('timer');
+        let gameActive = true;
+
+        const timerInterval = setInterval(() => {
+            if (!gameActive) return;
+
+            const min = Math.floor(timeLeft / 60);
+            const sec = timeLeft % 60;
+            timerEl.textContent = `${min}:${sec < 10 ? '0' + sec : sec}`;
+
+            if (timeLeft <= 0) {
+                fimDeJogo();
+            } else {
+                timeLeft--;
+            }
+        }, 1000);
+
+        function fimDeJogo() {
+            clearInterval(timerInterval);
+            gameActive = false;
+
+            input.disabled = true;
+            input.placeholder = "FIM DE JOGO";
+
+            btnDesistir.disabled = true;
+            btnDesistir.innerText = "Fim";
+
+            revelarRestantes();
+            habilitarTooltips(); // Ativa os nomes no mapa
+
+            if (timeLeft > 0) {
+                alert("Você desistiu! Passe o mouse no mapa para ver os nomes em Português.");
+            } else {
+                alert("O tempo acabou!");
+            }
+        }
+
+        function revelarRestantes() {
+            for (const continente in dadosMundo) {
+                for (const chave in dadosMundo[continente]) {
+                    const [nomeDisplay, nomeGeo] = dadosMundo[continente][chave];
+
+                    if (!paisesEncontrados.has(nomeGeo)) {
+                        const id = `list-${nomeGeo.replace(/\s+/g, '-')}`;
+                        const el = document.getElementById(id);
+                        if (el) {
+                            el.classList.remove('hidden');
+                            el.classList.add('missed');
+                        }
+                    }
+                }
+            }
+        }
+
+        function habilitarTooltips() {
+            if (!geoJsonLayer) return;
+
+            geoJsonLayer.eachLayer(function (layer) {
+                // Pega o nome geojson original (inglês)
+                const nomeGeo = layer.feature.properties.name;
+
+                // Tenta achar a tradução no nosso mapa, se não tiver usa o original
+                const nomePt = mapGeoParaPt[nomeGeo] || nomeGeo;
+
+                layer.bindTooltip(nomePt, {
+                    permanent: false,
+                    direction: 'top',
+                    opacity: 0.9
+                });
+
+                // Muda o cursor para indicar que é interativo
+                layer._path.style.cursor = 'help';
+            });
+        }
+
+    </script>
+</body>
+
+</html>
